@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MöbiuString 弦线画 · 网页复现</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>莫比乌斯带上的弦线画 <span>· 网页复现</span></h1>
+  <p class="sub">复现 <a href="https://arxiv.org/abs/2611.33918" target="_blank" rel="noopener">arXiv:2611.33918《MöbiuString: Structured String Art via Optimizing Generatrices on the Möbius Strip》</a>（作者未公开代码）</p>
+  <nav>
+    <button class="tab active" data-tab="explain">莫比乌斯带上的弦</button>
+    <button class="tab" data-tab="generate">图片变弦线画</button>
+  </nav>
+</header>
+
+<main>
+<section id="explain" class="page active">
+  <p class="lead">一根弦就是「两根钉子」，不分先后。把所有可能的弦摆进一张三角形的<b>针号图</b>（横轴 i、纵轴 j），在图上画一小段斜线（论文叫<b>母线</b>），就得到一整族排列整齐的弦。图的<span class="seam">上边和左边是同一批弦</span>，粘起来就是一条莫比乌斯带：母线走出上边，会从左边接着走（空心圈）。</p>
+  <div class="explain-grid">
+    <figure>
+      <canvas id="plane" width="460" height="460"></canvas>
+      <figcaption>针号图：拖动画面移动母线</figcaption>
+    </figure>
+    <figure>
+      <canvas id="circle" width="460" height="460"></canvas>
+      <figcaption>圆上对应的弦</figcaption>
+    </figure>
+    <div class="panel">
+      <h3>母线设置</h3>
+      <label>斜率</label>
+      <div class="seg" id="slope">
+        <button data-k="1" class="on">+1：两端隔固定针数</button>
+        <button data-k="-1">−1：i + j 固定</button>
+      </div>
+      <label>钉子数 n = <b id="nVal">36</b></label>
+      <input type="range" id="n" min="16" max="72" step="2" value="36">
+      <label>截距 b = <b id="bVal">12</b></label>
+      <input type="range" id="b" min="1" max="72" step="1" value="12">
+      <label>中心 i = <b id="cVal">11</b></label>
+      <input type="range" id="c" min="0" max="72" step="0.5" value="11">
+      <label>长度（几根弦）= <b id="hVal">18</b></label>
+      <input type="range" id="h" min="1" max="72" step="1" value="18">
+      <div class="presets">
+        <button data-preset="tangent">切圆</button>
+        <button data-preset="parallel">平行</button>
+        <button data-preset="seam">跨接缝</button>
+      </div>
+      <p class="note" id="explainNote"></p>
+    </div>
+  </div>
+</section>
+
+<section id="generate" class="page">
+  <p class="lead">选一张图和线的根数，电脑在图形轮廓上放钉子，用若干条母线（每条一族弦）去拼出这张图，同时调整每层线的颜色。对比的「贪心法」是传统做法：每次只挑一根最有用的线。</p>
+  <div class="controls">
+    <div><label>图片</label>
+      <select id="target"><option value="butterfly">蝴蝶</option><option value="tent">帐篷</option><option value="heart">爱心</option><option value="upload">上传白底图片…</option></select>
+      <input type="file" id="file" accept="image/*" hidden></div>
+    <div><label>线的预算 B</label>
+      <select id="budget"><option>128</option><option selected>256</option><option>512</option></select></div>
+    <div><label>迭代</label>
+      <select id="iters"><option value="60">快速（60 次）</option><option value="120" selected>论文（120 次）</option></select></div>
+    <div class="checks"><label>消融（关掉某一项）</label>
+      <span><input type="checkbox" id="offGeneratrix"> 无母线</span>
+      <span><input type="checkbox" id="offSeam"> 无接缝</span>
+      <span><input type="checkbox" id="offResearch"> 无重搜</span>
+      <span><input type="checkbox" id="offCount"> 无数量损失</span></div>
+    <div class="buttons">
+      <button id="runMobius" class="primary">生成（我们的方法）</button>
+      <button id="runGreedy">生成（贪心法）</button>
+      <button id="stop" disabled>停止</button>
+    </div>
+  </div>
+  <div class="progress"><div id="bar"></div><span id="status">还没开始</span></div>
+  <div class="gen-grid">
+    <figure><canvas id="targetCanvas" width="256" height="256"></canvas><figcaption>目标图</figcaption></figure>
+    <figure><canvas id="artA" width="512" height="512"></canvas><figcaption id="capA">我们的方法</figcaption></figure>
+    <figure><canvas id="artB" width="512" height="512"></canvas><figcaption id="capB">贪心法</figcaption></figure>
+  </div>
+  <div class="metrics" id="metrics"></div>
+
+  <h2>离线结果</h2>
+  <p class="note">Node 脚本 <code>tools/run-benchmark.js</code> 跑的完整结果（120 次迭代，种子 0）。SSIM 越高越像（满分 1），颜色误差越低越好。论文用的 LPIPS / DINO 要神经网络，这里用 SSIM 和模糊后的颜色误差代替。</p>
+  <div id="offline"></div>
+</section>
+</main>
+
+<footer>纯 HTML + JavaScript，无第三方库。下载后双击 index.html 也能打开。</footer>
+
+<script src="src/chord.js"></script>
+<script src="src/pins.js"></script>
+<script src="src/render-core.js"></script>
+<script src="src/metrics.js"></script>
+<script src="src/targets.js"></script>
+<script src="src/optimize.js"></script>
+<script src="data/results.js"></script>
+<script src="src/view.js"></script>
+<script src="src/ui.js"></script>
+</body>
+</html>
